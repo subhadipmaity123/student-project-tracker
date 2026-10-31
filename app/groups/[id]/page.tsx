@@ -17,6 +17,8 @@ import {
   getGroupMembers,
   getStudents,
   getVisits,
+  getStudentProgress,
+  updateStudentProgress,
   logVisit,
   addGroupMembers,
   removeGroupMember,
@@ -24,7 +26,7 @@ import {
   getAssignedStudentIds,
   updateGroupProgress,
 } from '@/lib/db';
-import { Group, Student, Visit, ProjectStatus, StudentVisitParticipation, EffortRating } from '@/lib/types';
+import { Group, Student, Visit, ProjectStatus, StudentVisitParticipation, EffortRating, StudentProgress, StudentWorkStatus } from '@/lib/types';
 import { formatDateTime } from '@/lib/utils';
 import { useAuthMode } from '@/components/auth-mode';
 
@@ -45,6 +47,7 @@ export default function GroupDetailPage() {
   const [group, setGroup] = useState<Group | null>(null);
   const [members, setMembers] = useState<Student[]>([]);
   const [visits, setVisits] = useState<Visit[]>([]);
+  const [studentProgress, setStudentProgress] = useState<StudentProgress[]>([]);
   const [allStudents, setAllStudents] = useState<Student[]>([]);
 
   const [editingName, setEditingName] = useState(false);
@@ -79,6 +82,7 @@ export default function GroupDetailPage() {
     );
 
     setVisits(groupVisits);
+    setStudentProgress(getStudentProgress(groupId));
   }
 
   // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
@@ -128,6 +132,18 @@ export default function GroupDetailPage() {
     }
 
     updateGroupProgress(groupId, { status });
+    load();
+  }
+
+  function handleStudentProgressChange(studentId: string, changes: Partial<Pick<StudentProgress, 'status' | 'marks' | 'submitted'>>) {
+    if (isGuest) { requestSignIn(); return; }
+    updateStudentProgress(groupId, studentId, changes);
+    setStudentProgress(getStudentProgress(groupId));
+  }
+
+  function toggleSubmissionTracking() {
+    if (isGuest) { requestSignIn(); return; }
+    updateGroupProgress(groupId, { submissions_enabled: !group?.submissions_enabled });
     load();
   }
 
@@ -194,6 +210,13 @@ export default function GroupDetailPage() {
       latest: records[0],
     };
   });
+
+  const progressByStudent = new Map(studentProgress.map(record => [record.student_id, record]));
+  const workStatusCounts = members.reduce((counts, student) => {
+    const status = progressByStudent.get(student.id)?.status || 'Not started';
+    counts[status] += 1;
+    return counts;
+  }, { 'Not started': 0, 'In progress': 0, Completed: 0 });
 
   if (!group) return null;
 
@@ -475,6 +498,47 @@ export default function GroupDetailPage() {
                       </TableCell>
                     </TableRow>
                   ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <CardTitle className="text-base">Student project progress & marks</CardTitle>
+              <p className="mt-1 text-sm text-muted-foreground">Set each student’s status and mark out of 100. Students without a saved status count as not started.</p>
+            </div>
+            <Button type="button" variant={group.submissions_enabled ? 'default' : 'outline'} onClick={toggleSubmissionTracking}>
+              {group.submissions_enabled ? 'Pause submission tracking' : 'Enable submission tracking'}
+            </Button>
+          </div>
+          <div className="flex flex-wrap gap-2 pt-3">
+            <Badge variant="outline">Not started: {workStatusCounts['Not started']}</Badge>
+            <Badge variant="outline">In progress: {workStatusCounts['In progress']}</Badge>
+            <Badge variant="outline">Completed: {workStatusCounts.Completed}</Badge>
+            <Badge variant="outline">Submissions {group.submissions_enabled ? 'enabled' : 'paused'}</Badge>
+          </div>
+          <p className="text-xs text-muted-foreground">Submission tracking is a teacher-managed register: mark a student submitted after receiving their work. This does not create student accounts or upload files.</p>
+        </CardHeader>
+        <CardContent>
+          {members.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">Add students to this group to track their progress and marks.</p> : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader><TableRow><TableHead>Student</TableHead><TableHead>Project status</TableHead><TableHead>Marks / 100</TableHead><TableHead>Submission</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {members.map(student => {
+                    const record = progressByStudent.get(student.id);
+                    return <TableRow key={student.id}>
+                      <TableCell><p className="font-medium">{student.name}</p><p className="text-xs text-muted-foreground">Roll {student.roll_no}</p></TableCell>
+                      <TableCell><select aria-label={student.name + ' project status'} value={record?.status || 'Not started'} onChange={event => handleStudentProgressChange(student.id, { status: event.target.value as StudentWorkStatus })} className="h-9 rounded-md border border-input bg-background px-2 text-sm"><option>Not started</option><option>In progress</option><option>Completed</option></select></TableCell>
+                      <TableCell><Input aria-label={student.name + ' marks out of 100'} type="number" min="0" max="100" step="1" value={record?.marks ?? ''} placeholder="—" onChange={event => { const raw = event.target.value; const value = raw === '' ? null : Number(raw); if (value === null || Number.isFinite(value)) handleStudentProgressChange(student.id, { marks: value === null ? null : Math.max(0, Math.min(100, value)) }); }} className="w-24" /></TableCell>
+                      <TableCell><Button type="button" size="sm" variant={record?.submitted ? 'default' : 'outline'} disabled={!group.submissions_enabled} onClick={() => handleStudentProgressChange(student.id, { submitted: !record?.submitted })}>{record?.submitted ? 'Submitted ✓' : 'Mark submitted'}</Button></TableCell>
+                    </TableRow>;
+                  })}
                 </TableBody>
               </Table>
             </div>

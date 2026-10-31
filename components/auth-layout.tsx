@@ -73,7 +73,7 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
               const upload = await fetch('/api/data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(existing) });
               cloudReady = upload.ok;
             } else {
-              applySnapshot({ students: [], groups: [], members: [], visits: [] });
+              applySnapshot({ students: [], groups: [], members: [], visits: [], studentProgress: [] });
               cloudReady = true;
             }
           }

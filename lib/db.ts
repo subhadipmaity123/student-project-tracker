@@ -1,6 +1,6 @@
 'use client';
 
-import { Student, Group, GroupMember, Visit, StudentVisitParticipation, StudentFormData, GroupFormData } from './types';
+import { Student, Group, GroupMember, Visit, StudentVisitParticipation, StudentProgress, StudentFormData, GroupFormData } from './types';
 import { generateId } from './utils';
 
 // ─── Keys ────────────────────────────────────────────────────────────────────
@@ -9,6 +9,7 @@ const KEYS = {
   GROUPS: 'tpt_groups',
   GROUP_MEMBERS: 'tpt_group_members',
   VISITS: 'tpt_visits',
+  STUDENT_PROGRESS: 'tpt_student_progress',
   SECTIONS: 'tpt_sections',
   SEEDED: 'tpt_seeded',
 };
@@ -55,6 +56,7 @@ export interface TrackerSnapshot {
   groups: Group[];
   members: GroupMember[];
   visits: Visit[];
+  studentProgress: StudentProgress[];
   sections?: string[];
 }
 
@@ -64,6 +66,7 @@ export function getSnapshot(): TrackerSnapshot {
     groups: getGroups(),
     members: read<GroupMember>(KEYS.GROUP_MEMBERS),
     visits: getVisits(),
+    studentProgress: getStudentProgress(),
     sections: getSections(),
   };
 }
@@ -74,6 +77,7 @@ export function applySnapshot(snapshot: TrackerSnapshot): void {
   localStorage.setItem(storageKey(KEYS.GROUPS), JSON.stringify(snapshot.groups || []));
   localStorage.setItem(storageKey(KEYS.GROUP_MEMBERS), JSON.stringify(snapshot.members || []));
   localStorage.setItem(storageKey(KEYS.VISITS), JSON.stringify(snapshot.visits || []));
+  localStorage.setItem(storageKey(KEYS.STUDENT_PROGRESS), JSON.stringify(snapshot.studentProgress || []));
   const sectionValues = [...(snapshot.sections || []), ...(snapshot.students || []).map(student => student.section || '')];
   localStorage.setItem(storageKey(KEYS.SECTIONS), JSON.stringify(uniqueSections(sectionValues)));
   localStorage.setItem(storageKey(KEYS.SEEDED), 'true');
@@ -180,6 +184,7 @@ export function deleteStudent(id: string): void {
   // Also remove from all groups
   const members = read<GroupMember>(KEYS.GROUP_MEMBERS).filter(m => m.student_id !== id);
   write(KEYS.GROUP_MEMBERS, members);
+  write(KEYS.STUDENT_PROGRESS, getStudentProgress().filter(progress => progress.student_id !== id));
 }
 
 export function deleteAllStudents(): number {
@@ -189,6 +194,7 @@ export function deleteAllStudents(): number {
   write(KEYS.STUDENTS, []);
   // Keep groups and visit history while removing all student assignments.
   write(KEYS.GROUP_MEMBERS, read<GroupMember>(KEYS.GROUP_MEMBERS).filter(member => !studentIds.has(member.student_id)));
+  write(KEYS.STUDENT_PROGRESS, getStudentProgress().filter(progress => !studentIds.has(progress.student_id)));
   return count;
 }
 
@@ -251,7 +257,7 @@ export function updateGroup(id: string, data: Partial<Pick<Group, 'group_name' |
   write(KEYS.GROUPS, groups);
 }
 
-export function updateGroupProgress(id: string, data: Partial<Pick<Group, 'status' | 'due_date'>>): void {
+export function updateGroupProgress(id: string, data: Partial<Pick<Group, 'status' | 'due_date' | 'submissions_enabled'>>): void {
   const groups = getGroups().map(g => g.id === id ? { ...g, ...data } : g);
   write(KEYS.GROUPS, groups);
 }
@@ -260,6 +266,7 @@ export function deleteGroup(id: string): void {
   write(KEYS.GROUPS, getGroups().filter(g => g.id !== id));
   write(KEYS.GROUP_MEMBERS, read<GroupMember>(KEYS.GROUP_MEMBERS).filter(m => m.group_id !== id));
   write(KEYS.VISITS, read<Visit>(KEYS.VISITS).filter(v => v.group_id !== id));
+  write(KEYS.STUDENT_PROGRESS, getStudentProgress().filter(progress => progress.group_id !== id));
 }
 
 export function getGroupById(id: string): Group | undefined {
@@ -267,6 +274,27 @@ export function getGroupById(id: string): Group | undefined {
 }
 
 // ─── Group Members ────────────────────────────────────────────────────────────
+export function getStudentProgress(groupId?: string): StudentProgress[] {
+  const progress = read<StudentProgress>(KEYS.STUDENT_PROGRESS);
+  return groupId ? progress.filter(record => record.group_id === groupId) : progress;
+}
+
+export function updateStudentProgress(groupId: string, studentId: string, changes: Partial<Pick<StudentProgress, 'status' | 'marks' | 'submitted'>>): void {
+  const current = getStudentProgress();
+  const existing = current.find(record => record.group_id === groupId && record.student_id === studentId);
+  const next: StudentProgress = {
+    group_id: groupId, student_id: studentId,
+    status: existing?.status || 'Not started',
+    marks: existing?.marks ?? null,
+    submitted: existing?.submitted ?? false,
+    updated_at: new Date().toISOString(),
+    ...changes,
+  };
+  write(KEYS.STUDENT_PROGRESS, existing
+    ? current.map(record => record.group_id === groupId && record.student_id === studentId ? next : record)
+    : [...current, next]);
+}
+
 export function getAssignedStudentIds(excludeGroupId?: string): string[] {
   const memberships = read<GroupMember>(KEYS.GROUP_MEMBERS).filter(m => m.group_id !== excludeGroupId);
   return [...new Set(memberships.map(m => m.student_id))];
@@ -291,6 +319,7 @@ export function removeGroupMember(groupId: string, studentId: string): void {
     m => !(m.group_id === groupId && m.student_id === studentId)
   );
   write(KEYS.GROUP_MEMBERS, members);
+  write(KEYS.STUDENT_PROGRESS, getStudentProgress().filter(progress => !(progress.group_id === groupId && progress.student_id === studentId)));
 }
 
 // ─── Visits ───────────────────────────────────────────────────────────────────

@@ -10,6 +10,7 @@ import {
   getGroups,
   getGroupMembers,
   getVisits,
+  getStudentProgress,
   logVisit,
 } from '@/lib/db';
 import { Group, Student, StudentVisitParticipation } from '@/lib/types';
@@ -29,6 +30,7 @@ export default function DashboardPage() {
   const { isGuest, requestSignIn } = useAuthMode();
   const [groups, setGroups] = useState<GroupCard[]>([]);
   const [studentCount, setStudentCount] = useState(0);
+  const [studentStatusCounts, setStudentStatusCounts] = useState({ notStarted: 0, inProgress: 0, completed: 0 });
   const [todayVisits, setTodayVisits] = useState(0);
   const [visitTarget, setVisitTarget] = useState<{ id: string; name: string; students: Student[] } | null>(null);
 
@@ -38,6 +40,15 @@ export default function DashboardPage() {
     const allVisits = getVisits();
 
     setStudentCount(allStudents.length);
+    const progressByStudent = new Map(getStudentProgress().map(record => [record.student_id, record.status]));
+    const statusCounts = { notStarted: 0, inProgress: 0, completed: 0 };
+    allStudents.forEach(student => {
+      const status = progressByStudent.get(student.id) || 'Not started';
+      if (status === 'Completed') statusCounts.completed += 1;
+      else if (status === 'In progress') statusCounts.inProgress += 1;
+      else statusCounts.notStarted += 1;
+    });
+    setStudentStatusCounts(statusCounts);
     setTodayVisits(allVisits.filter(v => isToday(v.visited_at)).length);
 
     const cards: GroupCard[] = groupList.map(g => {
@@ -84,7 +95,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-4">
@@ -124,6 +135,12 @@ export default function DashboardPage() {
             </div>
           </CardContent>
         </Card>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <Card><CardContent className="pt-6"><p className="text-sm text-gray-500">Students not started</p><p className="mt-1 text-2xl font-bold">{studentStatusCounts.notStarted}</p></CardContent></Card>
+        <Card><CardContent className="pt-6"><p className="text-sm text-gray-500">Students in progress</p><p className="mt-1 text-2xl font-bold">{studentStatusCounts.inProgress}</p></CardContent></Card>
+        <Card><CardContent className="pt-6"><p className="text-sm text-gray-500">Students completed</p><p className="mt-1 text-2xl font-bold">{studentStatusCounts.completed}</p></CardContent></Card>
       </div>
 
       {/* Group cards */}

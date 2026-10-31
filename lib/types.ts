@@ -19,6 +19,7 @@ export interface Group {
   created_at: string;
   status?: ProjectStatus;
   due_date?: string;
+  submissions_enabled?: boolean;
 }
 
 export type ProjectStatus = 'Not started' | 'In progress' | 'Needs attention' | 'Completed';
@@ -28,6 +29,17 @@ export interface GroupMember {
   group_id: string;
   student_id: string;
 }
+export type StudentWorkStatus = 'Not started' | 'In progress' | 'Completed';
+
+export interface StudentProgress {
+  group_id: string;
+  student_id: string;
+  status: StudentWorkStatus;
+  marks: number | null;
+  submitted: boolean;
+  updated_at: string;
+}
+
 
 export type EffortRating = 'not-rated' | 'needs-support' | 'developing' | 'consistent' | 'strong';
 
