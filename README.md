@@ -1,36 +1,33 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Student Project Tracker
 
-## Getting Started
+A professional workspace for managing student rosters, project groups, review visits, and project progress. Every teacher signs up with an individual account and gets a separate private dataset.
 
-First, run the development server:
+## Local setup
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. Install Node.js 20 or newer and create a Supabase project.
+2. In Supabase, enable email/password sign-in and configure the project Site URL plus allowed redirect URLs for your local and deployed app (include `/login` and `/reset-password`). Configure email delivery before accepting public signups.
+3. Run [`supabase/schema.sql`](supabase/schema.sql) in the Supabase SQL Editor.
+4. Copy `.env.example` to `.env.local`. Add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, and a random `SESSION_SECRET` of at least 32 characters.
+5. Run `npm install` and `npm run dev`, open http://localhost:3000, and create an account.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Accounts and data privacy
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- Public email/password signup, sign-in, forgot-password email, and password reset flow
+- HttpOnly signed app session; Supabase access token stays in an HttpOnly cookie
+- Each account's tracker snapshot is stored by its Supabase Auth user ID in `tracker_accounts`; API queries only the signed-in user's row
+- Row Level Security is enabled and direct client access is revoked; server API uses the private service role key
+- Local browser cache keys are namespaced by account ID
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Set Supabase Auth's Site URL to your deployment origin and add the exact local/deployed callback URLs to the redirect allow list. Configure SMTP/email delivery for reliable public account confirmation and password reset. Password reset redirects to `/reset-password`. The reset page accepts Supabase's normal access-token fragment redirect and token-hash links. Add both local and deployed origins to Supabase's allowed redirect URLs.
 
-## Learn More
+## Features
 
-To learn more about Next.js, take a look at the following resources:
+- Dashboard totals and group visit summaries
+- Student add/edit/search/delete and Excel/CSV import with required-column validation, incomplete-row skipping, and duplicate roll-number protection
+- Create groups by selecting multiple unassigned students
+- Project status and due date per group
+- Timestamped visit count and notes history per group
+- Progress charts and Excel export
+- Light/dark appearance preference
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+For deployment, configure the same private environment variables in your host. Back up the Supabase project regularly. Supabase Auth email limits and SMTP settings depend on the project plan/provider; production use should use configured SMTP.
