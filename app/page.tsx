@@ -149,7 +149,7 @@ export default function DashboardPage() {
           </Card>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            {groups.map(({ group, memberCount, visitCount, lastVisit }) => (
+            {groups.map(({ group, memberCount, students: groupStudents, visitCount, lastVisit }) => (
               <Card key={group.id} className="h-full">
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between gap-3">
@@ -187,7 +187,7 @@ export default function DashboardPage() {
                     <Button
                       size="sm"
                       className="flex-1 gap-2 rounded-full bg-teal-400 text-slate-950 hover:bg-teal-300 dark:bg-teal-400 dark:text-slate-950 dark:hover:bg-teal-300"
-                      onClick={() => handleLogVisit(group.id, group.group_name, group.students)}
+                      onClick={() => handleLogVisit(group.id, group.group_name, groupStudents)}
                     >
                       <ClipboardCheck size={15} /> Log Visit
                     </Button>

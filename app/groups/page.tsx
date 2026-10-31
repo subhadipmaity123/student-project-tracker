@@ -99,7 +99,7 @@ export default function GroupsPage() {
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {groups.map(({ group, memberCount, visitCount, lastVisit }) => (
+          {groups.map(({ group, memberCount, students: groupStudents, visitCount, lastVisit }) => (
             <Card key={group.id} className="h-full">
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between gap-3">
@@ -140,7 +140,7 @@ export default function GroupsPage() {
                 <div className="flex items-center gap-2">
                   <Button
                     type="button"
-                    onClick={() => isGuest ? requestSignIn() : setVisitTarget({ id: group.id, name: group.group_name, students: group.students })}
+                    onClick={() => isGuest ? requestSignIn() : setVisitTarget({ id: group.id, name: group.group_name, students: groupStudents })}
                     className="flex-1 gap-2 rounded-full bg-teal-400 text-slate-950 hover:bg-teal-300 dark:bg-teal-400 dark:text-slate-950 dark:hover:bg-teal-300"
                   >
                     <ClipboardCheck size={16} /> Log Visit
