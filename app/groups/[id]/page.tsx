@@ -17,8 +17,6 @@ import {
   getGroupMembers,
   getStudents,
   getVisits,
-  getStudentProgress,
-  updateStudentProgress,
   logVisit,
   addGroupMembers,
   removeGroupMember,
@@ -26,7 +24,7 @@ import {
   getAssignedStudentIds,
   updateGroupProgress,
 } from '@/lib/db';
-import { Group, Student, Visit, ProjectStatus, StudentVisitParticipation, EffortRating, StudentProgress, StudentWorkStatus } from '@/lib/types';
+import { Group, Student, Visit, ProjectStatus, StudentVisitParticipation, EffortRating } from '@/lib/types';
 import { formatDateTime } from '@/lib/utils';
 import { useAuthMode } from '@/components/auth-mode';
 
@@ -47,13 +45,13 @@ export default function GroupDetailPage() {
   const [group, setGroup] = useState<Group | null>(null);
   const [members, setMembers] = useState<Student[]>([]);
   const [visits, setVisits] = useState<Visit[]>([]);
-  const [studentProgress, setStudentProgress] = useState<StudentProgress[]>([]);
   const [allStudents, setAllStudents] = useState<Student[]>([]);
 
   const [editingName, setEditingName] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [nameVal, setNameVal] = useState('');
   const [titleVal, setTitleVal] = useState('');
+  const [maxMarksVal, setMaxMarksVal] = useState('100');
 
   const [visitDialogOpen, setVisitDialogOpen] = useState(false);
   const [addMemberOpen, setAddMemberOpen] = useState(false);
@@ -70,6 +68,7 @@ export default function GroupDetailPage() {
     setGroup(g);
     setNameVal(g.group_name);
     setTitleVal(g.project_title);
+    setMaxMarksVal(String(g.max_marks ?? 100));
 
     const memberIds = getGroupMembers(groupId).map(member => member.student_id);
     const students = getStudents();
@@ -82,7 +81,6 @@ export default function GroupDetailPage() {
     );
 
     setVisits(groupVisits);
-    setStudentProgress(getStudentProgress(groupId));
   }
 
   // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
@@ -135,10 +133,24 @@ export default function GroupDetailPage() {
     load();
   }
 
-  function handleStudentProgressChange(studentId: string, changes: Partial<Pick<StudentProgress, 'status' | 'marks' | 'submitted'>>) {
+  function handleGroupAssessmentChange(changes: Partial<Pick<Group, 'max_marks' | 'marks_awarded' | 'submitted'>>) {
     if (isGuest) { requestSignIn(); return; }
-    updateStudentProgress(groupId, studentId, changes);
-    setStudentProgress(getStudentProgress(groupId));
+    updateGroupProgress(groupId, changes);
+    load();
+  }
+
+  function saveMaximumMarks() {
+    const value = Number(maxMarksVal);
+    if (!Number.isFinite(value) || value < 1) {
+      setMaxMarksVal(String(group?.max_marks ?? 100));
+      return;
+    }
+    const maximum = Math.floor(value);
+    setMaxMarksVal(String(maximum));
+    handleGroupAssessmentChange({
+      max_marks: maximum,
+      marks_awarded: group?.marks_awarded == null ? null : Math.min(group.marks_awarded, maximum),
+    });
   }
 
   function toggleSubmissionTracking() {
@@ -210,13 +222,6 @@ export default function GroupDetailPage() {
       latest: records[0],
     };
   });
-
-  const progressByStudent = new Map(studentProgress.map(record => [record.student_id, record]));
-  const workStatusCounts = members.reduce((counts, student) => {
-    const status = progressByStudent.get(student.id)?.status || 'Not started';
-    counts[status] += 1;
-    return counts;
-  }, { 'Not started': 0, 'In progress': 0, Completed: 0 });
 
   if (!group) return null;
 
@@ -509,40 +514,37 @@ export default function GroupDetailPage() {
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <CardTitle className="text-base">Student project progress & marks</CardTitle>
-              <p className="mt-1 text-sm text-muted-foreground">Set each student’s status and mark out of 100. Students without a saved status count as not started.</p>
+              <CardTitle className="text-base">Group project progress & assessment</CardTitle>
+              <p className="mt-1 text-sm text-muted-foreground">Track the project as a team and record one mark for the group.</p>
             </div>
             <Button type="button" variant={group.submissions_enabled ? 'default' : 'outline'} onClick={toggleSubmissionTracking}>
               {group.submissions_enabled ? 'Pause submission tracking' : 'Enable submission tracking'}
             </Button>
           </div>
-          <div className="flex flex-wrap gap-2 pt-3">
-            <Badge variant="outline">Not started: {workStatusCounts['Not started']}</Badge>
-            <Badge variant="outline">In progress: {workStatusCounts['In progress']}</Badge>
-            <Badge variant="outline">Completed: {workStatusCounts.Completed}</Badge>
+          <div className="flex flex-wrap items-center gap-3 pt-3">
+            <Badge variant="outline">Group status: {group.status || 'Not started'}</Badge>
             <Badge variant="outline">Submissions {group.submissions_enabled ? 'enabled' : 'paused'}</Badge>
           </div>
           <p className="text-xs text-muted-foreground">Submission tracking is a teacher-managed register: mark a student submitted after receiving their work. This does not create student accounts or upload files.</p>
         </CardHeader>
         <CardContent>
-          {members.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">Add students to this group to track their progress and marks.</p> : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader><TableRow><TableHead>Student</TableHead><TableHead>Project status</TableHead><TableHead>Marks / 100</TableHead><TableHead>Submission</TableHead></TableRow></TableHeader>
-                <TableBody>
-                  {members.map(student => {
-                    const record = progressByStudent.get(student.id);
-                    return <TableRow key={student.id}>
-                      <TableCell><p className="font-medium">{student.name}</p><p className="text-xs text-muted-foreground">Roll {student.roll_no}</p></TableCell>
-                      <TableCell><select aria-label={student.name + ' project status'} value={record?.status || 'Not started'} onChange={event => handleStudentProgressChange(student.id, { status: event.target.value as StudentWorkStatus })} className="h-9 rounded-md border border-input bg-background px-2 text-sm"><option>Not started</option><option>In progress</option><option>Completed</option></select></TableCell>
-                      <TableCell><Input aria-label={student.name + ' marks out of 100'} type="number" min="0" max="100" step="1" value={record?.marks ?? ''} placeholder="—" onChange={event => { const raw = event.target.value; const value = raw === '' ? null : Number(raw); if (value === null || Number.isFinite(value)) handleStudentProgressChange(student.id, { marks: value === null ? null : Math.max(0, Math.min(100, value)) }); }} className="w-24" /></TableCell>
-                      <TableCell><Button type="button" size="sm" variant={record?.submitted ? 'default' : 'outline'} disabled={!group.submissions_enabled} onClick={() => handleStudentProgressChange(student.id, { submitted: !record?.submitted })}>{record?.submitted ? 'Submitted ✓' : 'Mark submitted'}</Button></TableCell>
-                    </TableRow>;
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          )}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <label className="space-y-1.5 text-sm font-medium">Group status
+              <select aria-label="Group project status" value={group.status || 'Not started'} onChange={event => handleStatusChange(event.target.value as ProjectStatus)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal">
+                {(['Not started', 'In progress', 'Needs attention', 'Completed'] as ProjectStatus[]).map(status => <option key={status} value={status}>{status}</option>)}
+              </select>
+            </label>
+            <label className="space-y-1.5 text-sm font-medium">Total possible marks
+              <Input aria-label="Total possible marks for group" type="number" min="1" step="1" value={maxMarksVal} onChange={event => setMaxMarksVal(event.target.value)} onBlur={saveMaximumMarks} onKeyDown={event => { if (event.key === 'Enter') { event.currentTarget.blur(); } }} />
+            </label>
+            <label className="space-y-1.5 text-sm font-medium">Group mark / {group.max_marks ?? 100}
+              <Input aria-label={`Group mark out of ${group.max_marks ?? 100}`} type="number" min="0" max={group.max_marks ?? 100} step="1" value={group.marks_awarded ?? ''} placeholder="Not graded" onChange={event => { const raw = event.target.value; const maximum = group.max_marks ?? 100; if (!raw) handleGroupAssessmentChange({ marks_awarded: null }); else { const value = Number(raw); if (Number.isFinite(value)) handleGroupAssessmentChange({ marks_awarded: Math.max(0, Math.min(maximum, value)) }); } }} />
+            </label>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t pt-4">
+            <Button type="button" variant={group.submitted ? 'default' : 'outline'} disabled={!group.submissions_enabled} onClick={() => handleGroupAssessmentChange({ submitted: !group.submitted })}>{group.submitted ? 'Group submitted ✓' : 'Mark group submitted'}</Button>
+            <span className="text-sm text-muted-foreground">Assessment applies to the whole group and its members.</span>
+          </div>
         </CardContent>
       </Card>
 

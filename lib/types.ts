@@ -20,6 +20,9 @@ export interface Group {
   status?: ProjectStatus;
   due_date?: string;
   submissions_enabled?: boolean;
+  max_marks?: number;
+  marks_awarded?: number | null;
+  submitted?: boolean;
 }
 
 export type ProjectStatus = 'Not started' | 'In progress' | 'Needs attention' | 'Completed';

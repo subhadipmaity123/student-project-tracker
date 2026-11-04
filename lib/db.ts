@@ -257,7 +257,7 @@ export function updateGroup(id: string, data: Partial<Pick<Group, 'group_name' |
   write(KEYS.GROUPS, groups);
 }
 
-export function updateGroupProgress(id: string, data: Partial<Pick<Group, 'status' | 'due_date' | 'submissions_enabled'>>): void {
+export function updateGroupProgress(id: string, data: Partial<Pick<Group, 'status' | 'due_date' | 'submissions_enabled' | 'max_marks' | 'marks_awarded' | 'submitted'>>): void {
   const groups = getGroups().map(g => g.id === id ? { ...g, ...data } : g);
   write(KEYS.GROUPS, groups);
 }
