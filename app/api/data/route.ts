@@ -31,6 +31,8 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: 'Invalid tracker data.' }, { status: 400 });
   }
   snapshot.studentProgress = Array.isArray(snapshot.studentProgress) ? snapshot.studentProgress : [];
+  snapshot.importedMarks = Array.isArray(snapshot.importedMarks) ? snapshot.importedMarks : [];
+  snapshot.importedAttendance = Array.isArray(snapshot.importedAttendance) ? snapshot.importedAttendance : [];
   const response = await fetch(db.url + '/rest/v1/tracker_accounts?on_conflict=user_id', {
     method: 'POST', headers: { apikey: db.key, ...(db.legacy ? { Authorization: 'Bearer ' + db.key } : {}), 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify({ user_id: user.id, payload: snapshot, updated_at: new Date().toISOString() }),

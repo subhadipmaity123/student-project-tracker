@@ -43,6 +43,30 @@ export interface StudentProgress {
   updated_at: string;
 }
 
+export interface ImportedMark {
+  id: string;
+  roll_no: string;
+  student_id: string | null;
+  student_name: string;
+  course: string;
+  assessment: string;
+  mark: number;
+  max_mark: number | null;
+  imported_at: string;
+}
+
+export interface ImportedAttendance {
+  id: string;
+  roll_no: string;
+  student_id: string | null;
+  student_name: string;
+  course: string;
+  attended: number | null;
+  total_classes: number | null;
+  percentage: number | null;
+  imported_at: string;
+}
+
 
 export type EffortRating = 'not-rated' | 'needs-support' | 'developing' | 'consistent' | 'strong';
 

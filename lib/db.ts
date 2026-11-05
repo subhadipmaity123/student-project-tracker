@@ -1,6 +1,6 @@
 'use client';
 
-import { Student, Group, GroupMember, Visit, StudentVisitParticipation, StudentProgress, StudentFormData, GroupFormData } from './types';
+import { Student, Group, GroupMember, Visit, StudentVisitParticipation, StudentProgress, ImportedMark, ImportedAttendance, StudentFormData, GroupFormData } from './types';
 import { generateId } from './utils';
 
 // ─── Keys ────────────────────────────────────────────────────────────────────
@@ -10,6 +10,8 @@ const KEYS = {
   GROUP_MEMBERS: 'tpt_group_members',
   VISITS: 'tpt_visits',
   STUDENT_PROGRESS: 'tpt_student_progress',
+  IMPORTED_MARKS: 'tpt_imported_marks',
+  IMPORTED_ATTENDANCE: 'tpt_imported_attendance',
   SECTIONS: 'tpt_sections',
   SEEDED: 'tpt_seeded',
 };
@@ -57,6 +59,8 @@ export interface TrackerSnapshot {
   members: GroupMember[];
   visits: Visit[];
   studentProgress: StudentProgress[];
+  importedMarks?: ImportedMark[];
+  importedAttendance?: ImportedAttendance[];
   sections?: string[];
 }
 
@@ -67,20 +71,25 @@ export function getSnapshot(): TrackerSnapshot {
     members: read<GroupMember>(KEYS.GROUP_MEMBERS),
     visits: getVisits(),
     studentProgress: getStudentProgress(),
+    importedMarks: getImportedMarks(),
+    importedAttendance: getImportedAttendance(),
     sections: getSections(),
   };
 }
 
-export function applySnapshot(snapshot: TrackerSnapshot): void {
+export function applySnapshot(snapshot: TrackerSnapshot, syncToCloud = false): void {
   if (typeof window === 'undefined') return;
   localStorage.setItem(storageKey(KEYS.STUDENTS), JSON.stringify(snapshot.students || []));
   localStorage.setItem(storageKey(KEYS.GROUPS), JSON.stringify(snapshot.groups || []));
   localStorage.setItem(storageKey(KEYS.GROUP_MEMBERS), JSON.stringify(snapshot.members || []));
   localStorage.setItem(storageKey(KEYS.VISITS), JSON.stringify(snapshot.visits || []));
   localStorage.setItem(storageKey(KEYS.STUDENT_PROGRESS), JSON.stringify(snapshot.studentProgress || []));
+  localStorage.setItem(storageKey(KEYS.IMPORTED_MARKS), JSON.stringify(snapshot.importedMarks || []));
+  localStorage.setItem(storageKey(KEYS.IMPORTED_ATTENDANCE), JSON.stringify(snapshot.importedAttendance || []));
   const sectionValues = [...(snapshot.sections || []), ...(snapshot.students || []).map(student => student.section || '')];
   localStorage.setItem(storageKey(KEYS.SECTIONS), JSON.stringify(uniqueSections(sectionValues)));
   localStorage.setItem(storageKey(KEYS.SEEDED), 'true');
+  if (syncToCloud) scheduleCloudSync();
 }
 // ─── Seed Data ────────────────────────────────────────────────────────────────
 export function seedIfNeeded(): void {
@@ -293,6 +302,34 @@ export function updateStudentProgress(groupId: string, studentId: string, change
   write(KEYS.STUDENT_PROGRESS, existing
     ? current.map(record => record.group_id === groupId && record.student_id === studentId ? next : record)
     : [...current, next]);
+}
+
+export function getImportedMarks(): ImportedMark[] {
+  return read<ImportedMark>(KEYS.IMPORTED_MARKS);
+}
+
+export function getImportedAttendance(): ImportedAttendance[] {
+  return read<ImportedAttendance>(KEYS.IMPORTED_ATTENDANCE);
+}
+
+export function importMoodleMarks(rows: Omit<ImportedMark, 'id' | 'imported_at'>[]): number {
+  const current = getImportedMarks();
+  const importedAt = new Date().toISOString();
+  const incoming = rows.map(row => ({ ...row, id: generateId(), imported_at: importedAt }));
+  const keys = new Set(incoming.map(row => `${row.roll_no.toLowerCase()}|${row.course.toLowerCase()}|${row.assessment.toLowerCase()}`));
+  const retained = current.filter(row => !keys.has(`${row.roll_no.toLowerCase()}|${row.course.toLowerCase()}|${row.assessment.toLowerCase()}`));
+  write(KEYS.IMPORTED_MARKS, [...retained, ...incoming]);
+  return incoming.length;
+}
+
+export function importSapAttendance(rows: Omit<ImportedAttendance, 'id' | 'imported_at'>[]): number {
+  const current = getImportedAttendance();
+  const importedAt = new Date().toISOString();
+  const incoming = rows.map(row => ({ ...row, id: generateId(), imported_at: importedAt }));
+  const keys = new Set(incoming.map(row => `${row.roll_no.toLowerCase()}|${row.course.toLowerCase()}`));
+  const retained = current.filter(row => !keys.has(`${row.roll_no.toLowerCase()}|${row.course.toLowerCase()}`));
+  write(KEYS.IMPORTED_ATTENDANCE, [...retained, ...incoming]);
+  return incoming.length;
 }
 
 export function getAssignedStudentIds(excludeGroupId?: string): string[] {
